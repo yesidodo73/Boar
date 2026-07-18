@@ -130,7 +130,7 @@ public class ServerDataPackets implements PacketListener {
             }
 
             if (packet.getSpeed() != player.getSpeed()) {
-                player.getEntity().refreshAttributesToSelf();
+                player.getEntity().refreshMovementAttributeToSelf();
                 // Boar.getInstance().getAlertManager().alert("Speed doesn't match!");
             }
 

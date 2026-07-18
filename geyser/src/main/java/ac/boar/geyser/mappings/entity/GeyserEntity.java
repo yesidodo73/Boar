@@ -3,8 +3,10 @@ package ac.boar.geyser.mappings.entity;
 import ac.boar.mappings.entity.Entity;
 import ac.boar.mappings.entity.EntityDefinition;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataType;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
+import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 
@@ -55,14 +57,20 @@ public record GeyserEntity(org.geysermc.geyser.entity.type.Entity handle) implem
     }
 
     @Override
-    public void refreshAttributesToSelf() {
+    public void refreshMovementAttributeToSelf() {
         if (!(this.handle instanceof SessionPlayerEntity sessionEntity)) {
+            return;
+        }
+
+        AttributeData movement = sessionEntity.getAttributes().get(GeyserAttributeType.MOVEMENT_SPEED);
+        if (movement == null) {
             return;
         }
 
         UpdateAttributesPacket attributesPacket = new UpdateAttributesPacket();
         attributesPacket.setRuntimeEntityId(this.handle.geyserId());
-        attributesPacket.getAttributes().addAll(sessionEntity.getAttributes().values());
+        // Resending unrelated attributes such as zero health retriggers client-side effects.
+        attributesPacket.getAttributes().add(movement);
         sessionEntity.getSession().sendUpstreamPacket(attributesPacket);
     }
 

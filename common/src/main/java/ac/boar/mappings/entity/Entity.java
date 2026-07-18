@@ -22,7 +22,7 @@ public interface Entity {
 
     void refreshMetadata();
 
-    void refreshAttributesToSelf();
+    void refreshMovementAttributeToSelf();
 
     void releaseItem();
 }
