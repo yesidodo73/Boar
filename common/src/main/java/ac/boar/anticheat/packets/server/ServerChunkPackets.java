@@ -4,12 +4,14 @@ import ac.boar.anticheat.Boar;
 import ac.boar.anticheat.ack.types.BlockEntityUpdateAck;
 import ac.boar.anticheat.ack.types.BlockUpdateAck;
 import ac.boar.anticheat.ack.types.ChunkLoadAck;
+import ac.boar.anticheat.ack.types.ChunkInvalidateAck;
 import ac.boar.anticheat.ack.types.ChunkPublisherUpdateAck;
 import ac.boar.anticheat.ack.types.SubChunkLoadAck;
 import ac.boar.anticheat.compensated.world.base.CompensatedWorld;
 import ac.boar.anticheat.player.BoarPlayer;
 import ac.boar.anticheat.util.Dimension;
 import ac.boar.anticheat.util.DimensionUtil;
+import ac.boar.anticheat.util.MathUtil;
 import ac.boar.anticheat.util.geyser.BoarChunkSection;
 import ac.boar.anticheat.util.geyser.ChunkDecoder;
 import ac.boar.protocol.api.CloudburstPacketEvent;
@@ -29,7 +31,9 @@ import org.cloudburstmc.protocol.bedrock.packet.SubChunkPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateSubChunkBlocksPacket;
 
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 public class ServerChunkPackets implements PacketListener {
     @Override
@@ -63,6 +67,7 @@ public class ServerChunkPackets implements PacketListener {
 
             final Dimension dimension = DimensionUtil.dimensionFromId(packet.getDimension());
             final BoarChunkSection[] sections = new BoarChunkSection[dimension.height() >> 4];
+            boolean decodeSucceeded = true;
 
             final ByteBuf buf = packet.getData().retainedDuplicate();
             try {
@@ -75,10 +80,17 @@ public class ServerChunkPackets implements PacketListener {
                 }
 
                 // Ignore the rest, I only need the chunk data.
-            } catch (Exception ignored) {
-                // Bedrock just ignore and use whatever they were able to read.
+            } catch (Exception exception) {
+                decodeSucceeded = false;
+                Boar.error("Failed to decode chunk " + packet.getChunkX() + "," + packet.getChunkZ()
+                        + "; movement into this chunk will be held until valid data arrives", exception);
             } finally {
                 buf.release();
+            }
+
+            if (!decodeSucceeded) {
+                player.queueAcknowledgment(new ChunkInvalidateAck(packet.getChunkX(), packet.getChunkZ()));
+                return;
             }
 
             player.queueAcknowledgment(new ChunkLoadAck(packet.getChunkX(), packet.getChunkZ(), dimension, sections));
@@ -94,6 +106,7 @@ public class ServerChunkPackets implements PacketListener {
 
             final Dimension dimension = DimensionUtil.dimensionFromId(packet.getDimension());
             final Vector3i center = packet.getCenterPosition();
+            final Set<Long> invalidChunks = new HashSet<>();
 
             for (SubChunkData entry : packet.getSubChunks()) {
                 final SubChunkRequestResult result = entry.getResult();
@@ -107,17 +120,36 @@ public class ServerChunkPackets implements PacketListener {
                 final int sectionY = (center.getY() + offset.getY()) - (dimension.minY() >> 4);
 
                 BoarChunkSection section = null;
+                boolean decodeSucceeded = true;
                 if (result == SubChunkRequestResult.SUCCESS && entry.getData() != null) {
                     final ByteBuf buf = entry.getData().retainedDuplicate();
                     try {
                         section = ChunkDecoder.readSubChunk(buf, player.mappingInfo.airId(), sectionY, dimension.minY()).section();
-                    } catch (Exception ignored) {
+                    } catch (Exception exception) {
+                        decodeSucceeded = false;
+                        Boar.error("Failed to decode sub-chunk " + chunkX + "," + sectionY + "," + chunkZ
+                                + "; movement into this chunk will be held until valid data arrives", exception);
                     } finally {
                         buf.release();
                     }
+                } else if (result == SubChunkRequestResult.SUCCESS) {
+                    decodeSucceeded = false;
+                    Boar.error("Received an empty successful sub-chunk " + chunkX + "," + sectionY + "," + chunkZ
+                            + "; movement into this chunk will be held until valid data arrives");
+                }
+
+                if (!decodeSucceeded) {
+                    invalidChunks.add(MathUtil.chunkPositionToLong(chunkX, chunkZ));
+                    continue;
                 }
 
                 player.queueAcknowledgment(new SubChunkLoadAck(chunkX, chunkZ, sectionY, dimension, section));
+            }
+
+            // Invalidate after all section updates from this packet so a later successful entry cannot recreate a
+            // partially decoded chunk.
+            for (long chunkPosition : invalidChunks) {
+                player.queueAcknowledgment(new ChunkInvalidateAck((int) chunkPosition, (int) (chunkPosition >> 32)));
             }
         } else if (event.getPacket() instanceof UpdateBlockPacket packet) {
             // Ugly hack.

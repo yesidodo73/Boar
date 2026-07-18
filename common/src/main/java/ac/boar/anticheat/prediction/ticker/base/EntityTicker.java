@@ -60,7 +60,7 @@ public class EntityTicker {
     }
 
     private boolean updateFluidHeightAndDoFluidPushing(final float speed, final Fluid tag) {
-        if (player.isRegionUnloaded()) {
+        if (player.isCollisionRegionUnloaded()) {
             return false;
         }
 

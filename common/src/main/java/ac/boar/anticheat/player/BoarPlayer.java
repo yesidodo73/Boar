@@ -15,6 +15,7 @@ import ac.boar.anticheat.data.ItemUseTracker;
 import ac.boar.anticheat.data.block.BoarBlockState;
 import ac.boar.anticheat.data.effect.Effect;
 import ac.boar.anticheat.data.enchantment.Enchantment;
+import ac.boar.anticheat.data.input.MovementPacketContext;
 import ac.boar.anticheat.data.vanilla.AttributeInstance;
 import ac.boar.anticheat.player.accessor.EntityAccessor;
 import ac.boar.anticheat.player.accessor.InventoryAccessor;
@@ -69,6 +70,9 @@ public final class BoarPlayer extends PlayerData {
 
     @Getter
     private final TeleportUtil teleportUtil = new TeleportUtil(this);
+
+    @Getter
+    private final MovementPacketContext movementPacketContext = new MovementPacketContext();
 
     @Getter
     private final CheckHolder checkHolder = new CheckHolder(this);
@@ -318,8 +322,17 @@ public final class BoarPlayer extends PlayerData {
         return Vector3i.from(this.cachedOnPos.getX(), GenericMath.floor(this.position.y - offset), this.cachedOnPos.getZ());
     }
 
-    public boolean isRegionUnloaded() {
-        final Box lv = this.boundingBox.expand(1);
+    public boolean isCollisionRegionUnloaded() {
+        return isCollisionRegionUnloaded(this.boundingBox);
+    }
+
+    public boolean isCollisionRegionUnloadedAt(Vec3 targetPosition) {
+        final Vec3 offset = targetPosition.subtract(this.position);
+        return isCollisionRegionUnloaded(this.boundingBox.offset(offset));
+    }
+
+    private boolean isCollisionRegionUnloaded(Box playerBox) {
+        final Box lv = playerBox.expand(1);
         int i = GenericMath.floor(lv.minX);
         int j = GenericMath.ceil(lv.maxX);
         int k = GenericMath.floor(lv.minZ);

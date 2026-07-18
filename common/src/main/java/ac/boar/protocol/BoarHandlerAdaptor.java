@@ -12,9 +12,6 @@ import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
-
 import java.util.List;
 
 @RequiredArgsConstructor
@@ -36,10 +33,12 @@ public class BoarHandlerAdaptor extends MessageToMessageCodec<BedrockPacketWrapp
                 try {
                     listener.onPacketSend(event);
                 } catch (Throwable t) {
-                    Boar.debug("[listener-fail] onPacketSend listener=" + listener.getClass().getSimpleName() + " packet=" + event.getPacket().getClass().getSimpleName() + " err=" + t + "\n" + stackTrace(t), Boar.DebugMessage.SERVE);
+                    Boar.error("Packet send listener failed: listener=" + listener.getClass().getSimpleName()
+                            + ", packet=" + event.getPacket().getClass().getSimpleName(), t);
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Throwable t) {
+            Boar.error("Failed to dispatch outbound packet " + event.getPacket().getClass().getSimpleName(), t);
         }
 
         if (event.isCancelled()) {
@@ -57,7 +56,8 @@ public class BoarHandlerAdaptor extends MessageToMessageCodec<BedrockPacketWrapp
 
             msg.setPacketBuffer(buf.retain());
             out.add(msg.retain());
-        } catch (Exception ignored) {
+        } catch (Throwable t) {
+            Boar.error("Failed to encode outbound packet " + event.getPacket().getClass().getSimpleName(), t);
         } finally {
             buf.release();
         }
@@ -77,10 +77,12 @@ public class BoarHandlerAdaptor extends MessageToMessageCodec<BedrockPacketWrapp
                 try {
                     listener.onPacketReceived(event);
                 } catch (Throwable t) {
-                    Boar.debug("[listener-fail] onPacketReceived listener=" + listener.getClass().getSimpleName() + " packet=" + event.getPacket().getClass().getSimpleName() + " err=" + t + "\n" + stackTrace(t), Boar.DebugMessage.SERVE);
+                    Boar.error("Packet receive listener failed: listener=" + listener.getClass().getSimpleName()
+                            + ", packet=" + event.getPacket().getClass().getSimpleName(), t);
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Throwable t) {
+            Boar.error("Failed to dispatch inbound packet " + event.getPacket().getClass().getSimpleName(), t);
         }
 
         if (event.isCancelled()) {
@@ -91,11 +93,5 @@ public class BoarHandlerAdaptor extends MessageToMessageCodec<BedrockPacketWrapp
         out.add(msg.retain());
 
         event.getPostTasks().forEach(Runnable::run);
-    }
-
-    private static String stackTrace(Throwable t) {
-        StringWriter sw = new StringWriter();
-        t.printStackTrace(new PrintWriter(sw));
-        return sw.toString();
     }
 }

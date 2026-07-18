@@ -75,6 +75,14 @@ public class Boar {
         }
     }
 
+    public static void error(String message) {
+        instance.platform.logger().error(message);
+    }
+
+    public static void error(String message, Throwable throwable) {
+        instance.platform.logger().error(message, throwable);
+    }
+
     public enum DebugMessage {
         INFO, WARNING, SERVE;
     }

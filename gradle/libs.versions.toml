@@ -10,6 +10,7 @@ minotaur = "2.+"
 protocol = "3.0.0.Beta12-SNAPSHOT"
 mcprotocollib = "1.21.11-20260217.182735-13"
 annotations = "26.1.0"
+junit = "6.1.2"
 
 [libraries]
 geyser-api = { module = "org.geysermc.geyser:api", version.ref = "geyser" }
@@ -22,6 +23,9 @@ jackson-yaml = { module = "com.fasterxml.jackson.dataformat:jackson-dataformat-y
 protocol = { module = "org.cloudburstmc.protocol:bedrock-connection", version.ref = "protocol" }
 mcprotocollib = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "mcprotocollib" }
 annotations = { module = "org.jetbrains:annotations", version.ref = "annotations" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

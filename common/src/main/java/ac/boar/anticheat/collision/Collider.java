@@ -99,8 +99,8 @@ public class Collider {
     }
 
     private static Vec3 collideBoundingBox(final BoarPlayer player, final Vec3 movement, final Box box, final List<Box> collisions) {
-        collisions.addAll(player.compensatedWorld.collectColliders(collisions, box.stretch(movement)));
-        return collideWithShapes(movement, box, collisions);
+        List<Box> combined = player.compensatedWorld.collectColliders(collisions, box.stretch(movement));
+        return collideWithShapes(movement, box, combined);
     }
 
     private static Vec3 collideWithShapes(final Vec3 movement, Box box, final List<Box> collisions) {

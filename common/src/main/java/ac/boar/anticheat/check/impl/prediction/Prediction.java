@@ -39,8 +39,9 @@ public class Prediction extends BaseCheck implements OffsetHandlerCheck {
 
         Boar.debug("[movement-debug] prediction offset tick=" + player.tick + " offset=" + offset + " max=" + player.getMaxOffset() + " alert=" + Boar.getConfig().alertThreshold() + " type=" + player.bestPossibility.getType() + " predictedPos=" + player.position + " actualPos=" + player.unvalidatedPosition + " predictedDelta=" + player.velocity + " actualDelta=" + player.unvalidatedTickEnd, Boar.DebugMessage.WARNING);
 
-        if (!shouldDoFail() || offset < Boar.getConfig().alertThreshold()) {
-            Boar.debug("[movement-debug] rewind reason=prediction-soft tick=" + player.tick + " offset=" + offset, Boar.DebugMessage.WARNING);
+        if (!canFlagMovement() || offset < Boar.getConfig().alertThreshold()) {
+            Boar.debug("[movement-debug] rewind reason=prediction-soft tick=" + player.tick + " offset=" + offset,
+                    Boar.DebugMessage.WARNING);
             player.getTeleportUtil().rewind(player.tick);
             return;
         }
@@ -79,8 +80,13 @@ public class Prediction extends BaseCheck implements OffsetHandlerCheck {
         }
     }
 
-    public boolean shouldDoFail() {
-        return player.tickSinceBlockResync <= 0 && !player.insideUnloadedChunk && !player.getTeleportUtil().isTeleporting() && player.sinceLoadingScreen > 5 && player.compensatedWorld.isChunkLoadedAt(player.position.x, player.position.z);
+    public boolean canFlagMovement() {
+        return player.tickSinceBlockResync <= 0
+                && !player.insideUnloadedChunk
+                && !player.getTeleportUtil().isTeleporting()
+                && player.sinceLoadingScreen > 5
+                && !player.isCollisionRegionUnloaded()
+                && !player.isCollisionRegionUnloadedAt(player.unvalidatedPosition);
     }
 
     public void fail(String name, String verbose) {

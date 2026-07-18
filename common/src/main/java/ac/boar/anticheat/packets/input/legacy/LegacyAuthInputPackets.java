@@ -6,8 +6,10 @@ import ac.boar.anticheat.collision.Collider;
 import ac.boar.anticheat.compensated.cache.container.ContainerCache;
 import ac.boar.anticheat.data.ItemUseTracker;
 import ac.boar.anticheat.data.inventory.BoarItemStack;
+import ac.boar.anticheat.data.input.PredictionData;
 import ac.boar.anticheat.player.BoarPlayer;
 import ac.boar.anticheat.prediction.UncertainRunner;
+import ac.boar.anticheat.prediction.engine.data.Vector;
 import ac.boar.anticheat.util.InputUtil;
 import ac.boar.anticheat.util.math.Vec3;
 import ac.boar.mappings.item.Items;
@@ -18,6 +20,7 @@ import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 
@@ -28,8 +31,8 @@ public class LegacyAuthInputPackets {
         player.unvalidatedTickEnd = new Vec3(packet.getDelta());
     }
 
-    public static void doPostPrediction(final BoarPlayer player, final PlayerAuthInputPacket packet) {
-        player.postTick();
+    public static void doPostPrediction(final BoarPlayer player) {
+        player.getMovementPacketContext().finishPlayerTick(player::postTick);
         player.getTeleportUtil().cacheRewindHistory(player.tick, player.position.up(player.getYOffset()));
 
         final UncertainRunner uncertainRunner = new UncertainRunner(player);
@@ -53,13 +56,36 @@ public class LegacyAuthInputPackets {
         if (player.velocity.distanceTo(player.unvalidatedTickEnd) - extraOffset < player.getMaxOffset()) {
             player.velocity = player.unvalidatedTickEnd.clone();
         }
-        correctInputData(player, packet);
-
         if (offset < player.getMaxOffset()) {
             player.setPos(player.unvalidatedPosition.clone(), false);
         }
 
         player.prevPosition = player.position;
+    }
+
+    public static void doPostBypass(final BoarPlayer player) {
+        player.getMovementPacketContext().finishPlayerTick(player::postTick);
+        player.getTeleportUtil().cacheRewindHistory(player.tick, player.position.up(player.getYOffset()));
+        player.prevPosition = player.position;
+    }
+
+    public static void rebaseToUnvalidatedMovement(final BoarPlayer player) {
+        player.setPos(player.unvalidatedPosition.clone(), false);
+        player.prevPosition = player.position.clone();
+        player.certainVelocity = null;
+        player.predictionResult = new PredictionData(
+                Vec3.ZERO,
+                player.unvalidatedTickEnd.y < 0 && player.getInputData().contains(PlayerAuthInputData.VERTICAL_COLLISION)
+                        ? new Vec3(0, 1, 0)
+                        : Vec3.ZERO,
+                player.unvalidatedTickEnd.clone()
+        );
+        player.velocity = player.unvalidatedTickEnd.clone();
+        player.lastTickFinalVelocity = player.velocity.clone();
+        player.bestPossibility = Vector.NONE;
+        player.horizontalCollision = player.getInputData().contains(PlayerAuthInputData.HORIZONTAL_COLLISION);
+        player.verticalCollision = player.getInputData().contains(PlayerAuthInputData.VERTICAL_COLLISION);
+        player.onGround = player.verticalCollision && player.unvalidatedTickEnd.y <= 0;
     }
 
     public static void correctInputData(final BoarPlayer player, final PlayerAuthInputPacket packet) {
@@ -85,7 +111,7 @@ public class LegacyAuthInputPackets {
     }
 
     public static void processAuthInput(final BoarPlayer player, final PlayerAuthInputPacket packet, boolean processInputData) {
-        player.setInputData(packet.getInputData());
+        player.setInputData(new HashSet<>(packet.getInputData()));
 
         InputUtil.processInput(player, packet);
 

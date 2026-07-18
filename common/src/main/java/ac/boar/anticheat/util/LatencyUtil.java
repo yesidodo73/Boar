@@ -3,6 +3,10 @@ package ac.boar.anticheat.util;
 import ac.boar.anticheat.Boar;
 import ac.boar.anticheat.ack.Acknowledgment;
 import ac.boar.anticheat.ack.BoarAcknowledgmentRegistry;
+import ac.boar.anticheat.ack.types.BlockUpdateAck;
+import ac.boar.anticheat.ack.types.ChunkLoadAck;
+import ac.boar.anticheat.ack.types.ChunkInvalidateAck;
+import ac.boar.anticheat.ack.types.SubChunkLoadAck;
 import ac.boar.anticheat.check.api.Check;
 import ac.boar.anticheat.check.api.impl.PingBasedCheck;
 import ac.boar.anticheat.player.BoarPlayer;
@@ -126,8 +130,22 @@ public final class LatencyUtil {
                     try {
                         registry.dispatch(player, ack);
                     } catch (Throwable t) {
+                        invalidateAffectedChunk(player, ack);
+                        Boar.error("Acknowledgment handler failed: " + ack.getClass().getSimpleName(), t);
                     }
                 }
+            }
+        }
+
+        private static void invalidateAffectedChunk(BoarPlayer player, Acknowledgment ack) {
+            if (ack instanceof ChunkLoadAck chunk) {
+                player.compensatedWorld.removeFromCache(chunk.chunkX(), chunk.chunkZ());
+            } else if (ack instanceof ChunkInvalidateAck chunk) {
+                player.compensatedWorld.removeFromCache(chunk.chunkX(), chunk.chunkZ());
+            } else if (ack instanceof SubChunkLoadAck chunk) {
+                player.compensatedWorld.removeFromCache(chunk.chunkX(), chunk.chunkZ());
+            } else if (ack instanceof BlockUpdateAck block) {
+                player.compensatedWorld.removeFromCache(block.position().getX() >> 4, block.position().getZ() >> 4);
             }
         }
     }

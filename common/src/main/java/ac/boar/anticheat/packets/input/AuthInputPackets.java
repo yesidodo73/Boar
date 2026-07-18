@@ -33,6 +33,8 @@ public class AuthInputPackets extends TeleportHandler implements PacketListener 
             return;
         }
 
+        player.getMovementPacketContext().begin(packet);
+
         player.sinceLoadingScreen++;
 
         // -------------------------------------------------------------------------
@@ -40,6 +42,8 @@ public class AuthInputPackets extends TeleportHandler implements PacketListener 
         final long claimedTick = packet.getTick();
 
         if (claimedTick < 0) { // Impossible, no way this can happen.
+            event.setCancelled(true);
+            player.getMovementPacketContext().markDropped();
             player.kick("Impossible tick id=" + claimedTick);
             return;
         }
@@ -50,12 +54,24 @@ public class AuthInputPackets extends TeleportHandler implements PacketListener 
         final Timer timer = (Timer) player.getCheckHolder().get(Timer.class);
         if (timer != null && timer.isInvalid()) {
             event.setCancelled(true);
+            player.getMovementPacketContext().markDropped();
             Boar.debug("[movement-debug] cancelled auth-input reason=timer tick=" + player.tick + " packetTick=" + packet.getTick() + " pos=" + packet.getPosition() + " delta=" + packet.getDelta(), Boar.DebugMessage.WARNING);
             return;
         }
 
         // Timer check end here.
         // -------------------------------------------------------------------------
+
+        if (!player.getTeleportUtil().isTeleporting()) {
+            final Vec3 targetPosition = new Vec3(packet.getPosition().down(player.getYOffset()));
+            player.insideUnloadedChunk = player.isCollisionRegionUnloaded()
+                    || player.isCollisionRegionUnloadedAt(targetPosition);
+            if (player.insideUnloadedChunk) {
+                rejectMovement(event, player, "incomplete-collision-region");
+                return;
+            }
+        }
+        player.insideUnloadedChunk = false;
 
         if (player.serverBreakBlockValidator != null) {
             player.serverBreakBlockValidator.handle(packet);
@@ -69,24 +85,31 @@ public class AuthInputPackets extends TeleportHandler implements PacketListener 
             reach.pollQueuedHits();
         }
 
+        player.getMovementPacketContext().markPlayerTickStarted();
         player.tick();
 
         if (player.vehicleData != null) { // TODO: Vehicle prediction.
-            player.position = player.unvalidatedPosition;
+            bypassPrediction(player, "vehicle");
             return;
         }
 
         if (player.getEntity().bedPosition() != null) {
+            holdTrustedPosition(player, "sleeping");
             return;
         }
 
         if (player.getTeleportUtil().isTeleporting()) {
-            this.processQueuedTeleports(player, packet);
+            if (!this.processQueuedTeleports(player, packet)) {
+                rejectMovement(event, player, "rewind-history-unavailable");
+                return;
+            }
         } else {
             if (player.isMovementExempted()) {
-                processExempted(player);
+                bypassPrediction(player, "movement-exempt");
+                return;
             } else {
-                if (!player.inLoadingScreen && player.sinceLoadingScreen >= 2 || player.unvalidatedTickEnd.lengthSquared() > 0) {
+                if ((!player.inLoadingScreen && player.sinceLoadingScreen >= 2)
+                        || player.unvalidatedTickEnd.lengthSquared() > 0) {
                     new PredictionRunner(player).run();
                 } else {
                     player.velocity = Vec3.ZERO.clone();
@@ -94,17 +117,38 @@ public class AuthInputPackets extends TeleportHandler implements PacketListener 
             }
         }
 
-        player.insideUnloadedChunk = !player.compensatedWorld.isChunkLoadedAt(player.position.x, player.position.z);
-        // Don't try to predict player position in an unloaded chunk, it's not worth it and uh won't go well!
-        // Just keep teleporting the player back until they loaded in, that way we shouldn't false post teleport... I think!
-        // There isn't much room to abuse considering they're not loaded in any way... and the position is validated so
-        // the player can't just send a position 100000 blocks out to avoid for eg: velocity.
-        // TODO: Test properly uhhhh in some cases, I'm too lazy to care.
-        if (player.insideUnloadedChunk) {
-            player.getTeleportUtil().teleport(player.getTeleportUtil().getLastKnowValid());
+        player.insideUnloadedChunk = false;
+        LegacyAuthInputPackets.doPostPrediction(player);
+        player.getMovementPacketContext().markValidated();
+    }
+
+    private static void bypassPrediction(BoarPlayer player, String reason) {
+        LegacyAuthInputPackets.rebaseToUnvalidatedMovement(player);
+        LegacyAuthInputPackets.doPostBypass(player);
+        Boar.debug("[movement-debug] bypassed prediction reason=" + reason + " tick=" + player.tick
+                + " pos=" + player.unvalidatedPosition, Boar.DebugMessage.INFO);
+        player.getMovementPacketContext().markBypassed();
+    }
+
+    private static void holdTrustedPosition(BoarPlayer player, String reason) {
+        LegacyAuthInputPackets.doPostBypass(player);
+        Boar.debug("[movement-debug] held trusted position reason=" + reason + " tick=" + player.tick
+                + " pos=" + player.position, Boar.DebugMessage.INFO);
+        player.getMovementPacketContext().markValidated();
+    }
+
+    private static void rejectMovement(CloudburstPacketEvent event, BoarPlayer player, String reason) {
+        event.setCancelled(true);
+        player.getMovementPacketContext().markDropped();
+        player.getMovementPacketContext().finishPlayerTick(player::postTick);
+
+        if (!player.getTeleportUtil().isTeleporting()) {
+            player.getTeleportUtil().teleport(player.position.up(player.getYOffset()));
         }
 
-        LegacyAuthInputPackets.doPostPrediction(player, packet);
+        Boar.debug("[movement-debug] rejected movement reason=" + reason + " tick=" + player.tick
+                + " trustedPos=" + player.position + " receivedPos=" + player.unvalidatedPosition,
+                Boar.DebugMessage.WARNING);
     }
 
     @Override
